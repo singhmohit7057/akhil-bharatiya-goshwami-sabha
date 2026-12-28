@@ -43,20 +43,24 @@ const BASE = 'https://akhilbharatiyagoswami.com'
 const TODAY = new Date().toISOString().split('T')[0]
 
 const staticRoutes = [
-  { path: '/',                 changefreq: 'weekly',  priority: '1.0' },
-  { path: '/about',            changefreq: 'monthly', priority: '0.8' },
-  { path: '/events',           changefreq: 'weekly',  priority: '0.8' },
-  { path: '/businesses',       changefreq: 'weekly',  priority: '0.7' },
-  { path: '/matrimonial',      changefreq: 'weekly',  priority: '0.7' },
-  { path: '/members',          changefreq: 'weekly',  priority: '0.7' },
-  { path: '/gallery',          changefreq: 'weekly',  priority: '0.7' },
-  { path: '/souvenirs',        changefreq: 'monthly', priority: '0.6' },
-  { path: '/donate',           changefreq: 'monthly', priority: '0.8' },
-  { path: '/contact',          changefreq: 'monthly', priority: '0.7' },
-  { path: '/verify',           changefreq: 'monthly', priority: '0.5' },
-  { path: '/privacy-policy',   changefreq: 'yearly',  priority: '0.3' },
-  { path: '/terms-of-service', changefreq: 'yearly',  priority: '0.3' },
-  { path: '/cookie-policy',    changefreq: 'yearly',  priority: '0.3' },
+  // Frequently updated — use today's date on each build
+  { path: '/',                 changefreq: 'weekly',  priority: '1.0', lastmod: TODAY },
+  { path: '/about',            changefreq: 'monthly', priority: '0.8', lastmod: TODAY },
+  { path: '/events',           changefreq: 'weekly',  priority: '0.8', lastmod: TODAY },
+  { path: '/businesses',       changefreq: 'weekly',  priority: '0.7', lastmod: TODAY },
+  { path: '/matrimonial',      changefreq: 'weekly',  priority: '0.7', lastmod: TODAY },
+  { path: '/members',          changefreq: 'weekly',  priority: '0.7', lastmod: TODAY },
+  { path: '/gallery',          changefreq: 'weekly',  priority: '0.7', lastmod: TODAY },
+  { path: '/articles',         changefreq: 'weekly',  priority: '0.7', lastmod: TODAY },
+  { path: '/live-darshan',     changefreq: 'weekly',  priority: '0.7', lastmod: TODAY },
+  { path: '/souvenirs',        changefreq: 'monthly', priority: '0.6', lastmod: TODAY },
+  { path: '/donate',           changefreq: 'monthly', priority: '0.8', lastmod: TODAY },
+  { path: '/contact',          changefreq: 'monthly', priority: '0.7', lastmod: TODAY },
+  { path: '/verify',           changefreq: 'monthly', priority: '0.5', lastmod: TODAY },
+  // Rarely changed — fixed dates, update manually when content changes
+  { path: '/privacy-policy',   changefreq: 'yearly',  priority: '0.3', lastmod: '2026-09-01' },
+  { path: '/terms-of-service', changefreq: 'yearly',  priority: '0.3', lastmod: '2026-09-01' },
+  { path: '/cookie-policy',    changefreq: 'yearly',  priority: '0.3', lastmod: '2026-09-01' },
 ]
 
 function urlEntry({ loc, lastmod, changefreq, priority }) {
@@ -70,16 +74,28 @@ function urlEntry({ loc, lastmod, changefreq, priority }) {
 
 const entries = staticRoutes.map(r => urlEntry({
   loc: `${BASE}${r.path}`,
-  lastmod: TODAY,
+  lastmod: r.lastmod,
   changefreq: r.changefreq,
   priority: r.priority,
 }))
 
-const events = await query('events', 'id,updated_at', '&is_published=eq.true')
+// Use slug for SEO-friendly URLs; fall back to id if slug is missing
+const events = await query('events', 'id,slug,updated_at', '&is_published=eq.true')
 for (const e of events) {
   entries.push(urlEntry({
-    loc: `${BASE}/events/${e.id}`,
+    loc: `${BASE}/events/${e.slug || e.id}`,
     lastmod: e.updated_at ? e.updated_at.split('T')[0] : TODAY,
+    changefreq: 'monthly',
+    priority: '0.6',
+  }))
+}
+
+// Articles with slug-based URLs
+const articles = await query('articles', 'id,slug,updated_at,created_at', '&is_published=eq.true')
+for (const a of articles) {
+  entries.push(urlEntry({
+    loc: `${BASE}/articles/${a.slug || a.id}`,
+    lastmod: (a.updated_at || a.created_at)?.split('T')[0] || TODAY,
     changefreq: 'monthly',
     priority: '0.6',
   }))
@@ -102,4 +118,4 @@ ${entries.join('\n')}
 `
 
 writeFileSync('public/sitemap.xml', xml)
-console.log(`✓ Sitemap generated: ${staticRoutes.length} static + ${events.length} events + ${profiles.length} matrimonial profiles`)
+console.log(`✓ Sitemap generated: ${staticRoutes.length} static + ${events.length} events + ${articles.length} articles + ${profiles.length} matrimonial profiles`)
