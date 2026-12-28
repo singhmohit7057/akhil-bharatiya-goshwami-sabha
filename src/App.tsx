@@ -86,6 +86,9 @@ const ManageGallery = lazy(() => import('./admin/gallery/ManageGallery').then((m
 const PromoPopups = lazy(() => import('./admin/promo-popups/PromoPopups').then((m) => ({ default: m.PromoPopups })))
 const FormSubmissions = lazy(() => import('./admin/forms/FormSubmissions').then((m) => ({ default: m.FormSubmissions })))
 const Subscribers = lazy(() => import('./admin/subscribers/Subscribers').then((m) => ({ default: m.Subscribers })))
+const AdminNominations = lazy(() => import('./admin/nominations/Nominations').then((m) => ({ default: m.AdminNominations })))
+const NominationsPage = lazy(() => import('./pages/NominationsPage').then((m) => ({ default: m.NominationsPage })))
+const MyNominations = lazy(() => import('./profile/MyNominations').then((m) => ({ default: m.MyNominations })))
 
 const PageLoader = () => (
   <div className="min-h-screen flex items-center justify-center">
@@ -112,6 +115,7 @@ export default function App() {
             <Route path="live-darshan" element={<LiveDarshan />} />
             <Route path="articles" element={<Articles />} />
             <Route path="articles/:id" element={<ArticleDetail />} />
+            <Route path="nominations" element={<NominationsPage />} />
             <Route path="donate" element={<Donate />} />
             <Route path="contact" element={<Contact />} />
             <Route path="unsubscribe" element={<Unsubscribe />} />
@@ -168,6 +172,7 @@ export default function App() {
             <Route path="membership" element={<Membership />} />
             <Route path="matrimonial" element={<MyMatrimonial />} />
             <Route path="certificates" element={<MyCertificates />} />
+            <Route path="nominations" element={<MyNominations />} />
           </Route>
 
           {/* Admin (authenticated + admin roles) */}
@@ -240,6 +245,7 @@ export default function App() {
             <Route path="promo-popups" element={<PromoPopups />} />
             <Route path="forms" element={<FormSubmissions />} />
             <Route path="subscribers" element={<Subscribers />} />
+            <Route path="nominations" element={<AdminNominations />} />
           </Route>
 
           {/* 404 */}

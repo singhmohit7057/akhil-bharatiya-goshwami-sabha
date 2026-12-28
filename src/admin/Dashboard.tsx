@@ -26,6 +26,8 @@ export function AdminDashboard() {
   const [upcomingEvents, setUpcomingEvents] = useState<Event[]>([])
   const [recentPayments, setRecentPayments] = useState<DonationWithProfile[]>([])
   const [birthdayMembers, setBirthdayMembers] = useState<{ id: string; full_name: string; date_of_birth: string; profile_photo_url: string | null; daysTo: number; isToday: boolean }[]>([])
+  const [memberChartData, setMemberChartData] = useState<{ year: string; total: number; executive: number; regular: number }[]>([])
+  const [amountChartData, setAmountChartData] = useState<{ year: string; membership: number; memberDonation: number; outsider: number }[]>([])
 
   useEffect(() => {
     const monthStart = new Date()
@@ -48,7 +50,7 @@ export function AdminDashboard() {
       supabase.from('designations').select('slug').eq('is_admin_role', true),
     ]).then(async ([pendingRes, totalRes, execRes, eventsRes, donationsRes, regularRes, bizRes, matRes, pendingList, eventList, paymentList, newMonthRes, desigRes]) => {
       const allDonations = (donationsRes.data || []) as any[]
-      const totalDonations = allDonations.filter((d: any) => !d.donor_name && d.purpose !== 'Executive Membership').reduce((sum: number, d: any) => sum + Number(d.amount), 0)
+      const totalDonations = allDonations.filter((d: any) => !d.donor_name && d.purpose !== 'Executive Membership' && !String(d.purpose || '').startsWith('Nomination Fee')).reduce((sum: number, d: any) => sum + Number(d.amount), 0)
       const outsiderDonations = allDonations.filter((d: any) => d.donor_name).reduce((sum: number, d: any) => sum + Number(d.amount), 0)
       const membershipAmount = allDonations.filter((d: any) => d.purpose === 'Executive Membership').reduce((sum: number, d: any) => sum + Number(d.amount), 0)
       const governingSlugs = (desigRes.data || []).map((d: any) => d.slug).filter(Boolean)
@@ -91,6 +93,74 @@ export function AdminDashboard() {
         unsubscribed: unsubRes.count || 0,
       })
     })
+
+    // Chart data — Nov-Oct year comparison
+    ;(async () => {
+      const now = new Date()
+
+      // Returns "YYYY-YY" label e.g. "2024-25"
+      const getNovOctYear = (dateStr: string): string => {
+        const d = new Date(dateStr)
+        const yr = d.getFullYear()
+        return d.getMonth() >= 10
+          ? `${yr}-${String(yr + 1).slice(2)}`
+          : `${yr - 1}-${String(yr).slice(2)}`
+      }
+
+      const [membersRes, paymentsRes] = await Promise.all([
+        supabase.from('profiles').select('created_at, is_executive_member').eq('account_status', 'active'),
+        supabase.from('donations').select('donation_date, amount, purpose, donor_name'),
+      ])
+
+      const memberRows = (membersRes.data || []) as { created_at: string; is_executive_member: boolean }[]
+      const paymentRows = (paymentsRes.data || []) as { donation_date: string; amount: number; purpose: string | null; donor_name: string | null }[]
+
+      // Build cumulative member count per Nov-Oct year
+      // Sort all members by created_at
+      const sorted = [...memberRows].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+      // Find all distinct years
+      const yearSet = new Set<string>()
+      sorted.forEach(r => yearSet.add(getNovOctYear(r.created_at)))
+      // Add current year even if no one joined yet
+      yearSet.add(getNovOctYear(now.toISOString()))
+      const sortedYears = Array.from(yearSet).sort()
+
+      // For each year, count ALL members who joined up to end of that year (cumulative)
+      const getYearEnd = (yk: string): Date => {
+        const startYear = parseInt(yk.split('-')[0])
+        return new Date(startYear + 1, 10, 1) // Nov 1 of next year = end of this year
+      }
+
+      const chartRows = sortedYears.map(yk => {
+        const yearEnd = getYearEnd(yk)
+        const cutoff = yearEnd > now ? now : yearEnd // current year: use today
+        const members = sorted.filter(r => new Date(r.created_at) < cutoff)
+        return {
+          year: yk,
+          total: members.length,
+          executive: members.filter(r => r.is_executive_member).length,
+          regular: members.filter(r => !r.is_executive_member).length,
+        }
+      })
+      setMemberChartData(chartRows)
+
+      // Group payments by Nov-Oct year
+      const payYearMap: Record<string, { membership: number; memberDonation: number; outsider: number }> = {}
+      paymentRows.forEach(r => {
+        const yk = getNovOctYear(r.donation_date)
+        if (!payYearMap[yk]) payYearMap[yk] = { membership: 0, memberDonation: 0, outsider: 0 }
+        const amt = Number(r.amount) || 0
+        if (r.purpose === 'Executive Membership') payYearMap[yk].membership += amt
+        else if (r.donor_name) payYearMap[yk].outsider += amt
+        else if (!String(r.purpose || '').startsWith('Nomination Fee')) payYearMap[yk].memberDonation += amt
+        // nomination fees excluded from chart
+      })
+      // Also add current year if missing
+      const curYk = getNovOctYear(now.toISOString())
+      if (!payYearMap[curYk]) payYearMap[curYk] = { membership: 0, memberDonation: 0, outsider: 0 }
+      const sortedPayYears = Object.keys(payYearMap).sort()
+      setAmountChartData(sortedPayYears.map(y => ({ year: y, ...payYearMap[y] })))
+    })()
 
     // Birthday fetch — upcoming 30 days
     supabase.from('profiles').select('id, full_name, date_of_birth, profile_photo_url')
@@ -245,6 +315,14 @@ export function AdminDashboard() {
         </div>
       )}
 
+      {/* Year Comparison Charts */}
+      {(memberChartData.length > 0 || amountChartData.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+          <MemberGrowthChart data={memberChartData} />
+          <AmountChart data={amountChartData} />
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Recent Registrations */}
         <div className="bg-white rounded-xl border border-border p-4">
@@ -350,6 +428,8 @@ export function AdminDashboard() {
                       <td className="py-2">
                         {p.purpose === 'Executive Membership' ? (
                           <span className="bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-full text-[10px] flex items-center gap-0.5 w-fit"><Crown className="w-2.5 h-2.5" /> Membership</span>
+                        ) : p.purpose?.startsWith('Nomination Fee') ? (
+                          <span className="bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded-full text-[10px]">Nomination</span>
                         ) : p.purpose?.toLowerCase().includes('souvenir') ? (
                           <span className="bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded-full text-[10px]">Souvenir</span>
                         ) : (
@@ -370,3 +450,103 @@ export function AdminDashboard() {
     </div>
   )
 }
+
+function MemberGrowthChart({ data }: { data: { year: string; total: number; executive: number; regular: number }[] }) {
+  const maxVal = Math.max(...data.map(d => d.total), 1)
+
+  const legend = [
+    { color: '#6366f1', label: 'Total Members' },
+    { color: '#f97316', label: 'Executive Members' },
+    { color: '#22c55e', label: 'Members' },
+  ]
+
+  return (
+    <div className="bg-white rounded-xl border border-border p-4">
+      <div className="mb-3">
+        <h3 className="text-sm font-semibold text-text-primary">Total Members by Year (Nov–Oct)</h3>
+        <div className="flex flex-wrap gap-3 mt-1">
+          {legend.map(l => (
+            <span key={l.label} className="flex items-center gap-1 text-xs text-text-secondary">
+              <span className="w-3 h-3 rounded-sm inline-block" style={{ background: l.color }} />
+              {l.label}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-end gap-2 h-36">
+        {data.map((d, i) => {
+          const hTotal = maxVal > 0 ? (d.total     / maxVal) * 100 : 0
+          const hExec  = maxVal > 0 ? (d.executive / maxVal) * 100 : 0
+          const hReg   = maxVal > 0 ? (d.regular   / maxVal) * 100 : 0
+          return (
+            <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group relative min-w-0">
+              <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-[10px] rounded px-2 py-1.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 whitespace-nowrap">
+                <div className="font-semibold mb-1">{d.year}</div>
+                <div style={{ color: '#a5b4fc' }}>Total: {d.total}</div>
+                <div style={{ color: '#fdba74' }}>Executive: {d.executive}</div>
+                <div style={{ color: '#86efac' }}>Members: {d.regular}</div>
+              </div>
+              <div className="w-full flex items-end justify-center gap-0.5 h-28">
+                <div className="w-4 rounded-t transition-all" style={{ height: `${hTotal}%`, background: '#6366f1', minHeight: d.total     > 0 ? 3 : 0 }} />
+                <div className="w-4 rounded-t transition-all" style={{ height: `${hExec}%`,  background: '#f97316', minHeight: d.executive > 0 ? 3 : 0 }} />
+                <div className="w-4 rounded-t transition-all" style={{ height: `${hReg}%`,   background: '#22c55e', minHeight: d.regular   > 0 ? 3 : 0 }} />
+              </div>
+              <span className="text-[9px] text-text-secondary truncate w-full text-center">{d.year}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function AmountChart({ data }: { data: { year: string; membership: number; memberDonation: number; outsider: number }[] }) {
+  const fmt = (v: number) => v >= 100000 ? `₹${(v/100000).toFixed(1)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}k` : `₹${v}`
+  const maxVal = Math.max(...data.map(d => d.membership + d.memberDonation + d.outsider), 1)
+  const legend = [
+    { color: '#8b5cf6', label: 'Membership' },
+    { color: '#f97316', label: 'Member Donation' },
+    { color: '#06b6d4', label: 'Non-Member Donation' },
+  ]
+  return (
+    <div className="bg-white rounded-xl border border-border p-4">
+      <div className="mb-3">
+        <h3 className="text-sm font-semibold text-text-primary">Amount Received by Year (Nov–Oct)</h3>
+        <div className="flex flex-wrap gap-3 mt-1">
+          {legend.map(l => (
+            <span key={l.label} className="flex items-center gap-1 text-xs text-text-secondary">
+              <span className="w-3 h-3 rounded-sm inline-block" style={{ background: l.color }} />
+              {l.label}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-end gap-2 h-36">
+        {data.map((d, i) => {
+          const total = d.membership + d.memberDonation + d.outsider
+          const hM = maxVal > 0 ? (d.membership     / maxVal) * 100 : 0
+          const hD = maxVal > 0 ? (d.memberDonation / maxVal) * 100 : 0
+          const hO = maxVal > 0 ? (d.outsider       / maxVal) * 100 : 0
+          return (
+            <div key={i} className="flex-1 flex flex-col items-center gap-0.5 group relative min-w-0">
+              <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-[10px] rounded px-2 py-1.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 whitespace-nowrap">
+                <div className="font-semibold mb-1">{d.year}</div>
+                <div className="text-gray-300">Total: {fmt(total)}</div>
+                <div style={{ color: '#c4b5fd' }}>Membership: {fmt(d.membership)}</div>
+                <div style={{ color: '#fdba74' }}>Member Donation: {fmt(d.memberDonation)}</div>
+                <div style={{ color: '#67e8f9' }}>Non-Member: {fmt(d.outsider)}</div>
+              </div>
+              <div className="w-full flex items-end justify-center gap-0.5 h-28">
+                <div className="w-4 rounded-t" style={{ height: `${hM}%`, background: '#8b5cf6', minHeight: d.membership     > 0 ? 3 : 0 }} />
+                <div className="w-4 rounded-t" style={{ height: `${hD}%`, background: '#f97316', minHeight: d.memberDonation > 0 ? 3 : 0 }} />
+                <div className="w-4 rounded-t" style={{ height: `${hO}%`, background: '#06b6d4', minHeight: d.outsider       > 0 ? 3 : 0 }} />
+              </div>
+              <span className="text-[9px] text-text-secondary truncate w-full text-center">{d.year}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+

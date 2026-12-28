@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, ShieldCheck, Users, Award, Heart, Briefcase,
   CalendarRange, Gift, IndianRupee, Images, Megaphone, FileText, Mail,
-  ChevronDown, Menu, BarChart3, Eye, CreditCard, Tv, ScrollText, Newspaper,
+  ChevronDown, Menu, BarChart3, Eye, CreditCard, Tv, ScrollText, Newspaper, Vote,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { cn } from '../../lib/utils'
@@ -52,6 +52,7 @@ const sections: NavSection[] = [
           { to: '/admin/sub-admins', label: 'All Sub-Admins' },
         ],
       },
+      { to: '/admin/nominations', icon: Vote, label: 'Nominations' },
     ],
   },
   {
@@ -177,6 +178,7 @@ const PERM_ROUTE_MAP: Record<string, string[]> = {
   certificates: ['/admin/certificates'],
   id_cards:     ['/admin/id-cards'],
   designations: ['/admin/designations'],
+  nominations: ['/admin/nominations'],
 }
 
 export function AdminLayout() {

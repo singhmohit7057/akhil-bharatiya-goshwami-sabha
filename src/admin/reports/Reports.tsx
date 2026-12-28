@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { TrendingUp, TrendingDown, IndianRupee, Crown, Heart, BookOpen, Download } from 'lucide-react'
+import { TrendingUp, TrendingDown, IndianRupee, Crown, Heart, BookOpen, Download, Vote } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -67,7 +67,7 @@ export function Reports() {
     for (const d of (donRes.data || []) as any[]) {
       rows.push({
         id: d.id, date: d.donation_date, type: 'in',
-        category: d.purpose === 'Executive Membership' ? 'Membership' : 'Donation',
+        category: d.purpose === 'Executive Membership' ? 'Membership' : String(d.purpose || '').startsWith('Nomination Fee') ? 'Nomination' : 'Donation',
         description: d.purpose || 'General Donation',
         amount: Number(d.amount),
         mode: d.payment_method,
@@ -135,9 +135,10 @@ export function Reports() {
   const netOffline = offlineIn - offlineOut - totalDeposited + totalWithdrawn  // cash in hand
   const netOnline  = onlineIn  - onlineOut  + totalDeposited - totalWithdrawn + totalBankInterest - totalBankCharges  // bank balance
 
-  const membershipTotal = transactions.filter((t) => t.category === 'Membership').reduce((s, t) => s + t.amount, 0)
-  const donationTotal   = transactions.filter((t) => t.category === 'Donation').reduce((s, t) => s + t.amount, 0)
-  const souvenirTotal   = transactions.filter((t) => t.category === 'Souvenir').reduce((s, t) => s + t.amount, 0)
+  const membershipTotal  = transactions.filter((t) => t.category === 'Membership').reduce((s, t) => s + t.amount, 0)
+  const donationTotal    = transactions.filter((t) => t.category === 'Donation').reduce((s, t) => s + t.amount, 0)
+  const nominationTotal  = transactions.filter((t) => t.category === 'Nomination').reduce((s, t) => s + t.amount, 0)
+  const souvenirTotal    = transactions.filter((t) => t.category === 'Souvenir').reduce((s, t) => s + t.amount, 0)
 
 
   const filtered = transactions.filter((t) => {
@@ -199,6 +200,7 @@ export function Reports() {
       ['Income Breakdown', ''],
       ['Total Membership', membershipTotal],
       ['Total Donation', donationTotal],
+      ['Total Nomination Fees', nominationTotal],
       ['Total Souvenir', souvenirTotal],
     ])
     wsDash['!cols'] = [col(28), col(16)]
@@ -219,9 +221,9 @@ export function Reports() {
     wsM['!cols'] = [col(26), col(16), col(16), col(12), col(12), col(24)]
     XLSX.utils.book_append_sheet(wb, wsM, 'Membership')
 
-    // Sheet 3a: Member Donations
+    // Sheet 3a: Member Donations (excluding nomination fees)
     const memberDonations = ((donRes.data || []) as any[])
-      .filter(d => d.purpose !== 'Executive Membership' && !d.donor_name)
+      .filter(d => d.purpose !== 'Executive Membership' && !d.donor_name && !String(d.purpose || '').startsWith('Nomination Fee'))
       .map(d => ({
         'Member':       d.profiles?.full_name || '',
         'Date':         d.donation_date,
@@ -233,6 +235,21 @@ export function Reports() {
     const wsMD = XLSX.utils.json_to_sheet(memberDonations.length ? memberDonations : [{ Note: 'No data' }])
     wsMD['!cols'] = [col(26), col(16), col(28), col(12), col(12), col(24)]
     XLSX.utils.book_append_sheet(wb, wsMD, 'Member Donations')
+
+    // Sheet 3c: Nomination Fees
+    const nominationFees = ((donRes.data || []) as any[])
+      .filter(d => String(d.purpose || '').startsWith('Nomination Fee'))
+      .map(d => ({
+        'Member':       d.profiles?.full_name || '',
+        'Member ID':    d.profiles?.member_id || '',
+        'Date':         d.donation_date,
+        'Election':     d.purpose?.replace('Nomination Fee — ', '') || '',
+        'Amount (₹)':   Number(d.amount),
+        'Mode':         d.payment_method || '',
+      }))
+    const wsNom = XLSX.utils.json_to_sheet(nominationFees.length ? nominationFees : [{ Note: 'No data' }])
+    wsNom['!cols'] = [col(26), col(16), col(14), col(30), col(12), col(12)]
+    XLSX.utils.book_append_sheet(wb, wsNom, 'Nomination Fees')
 
     // Sheet 3b: Outsider Donations
     const outsiderDonations = ((donRes.data || []) as any[])
@@ -414,9 +431,18 @@ export function Reports() {
                 <p className="text-[9px] text-text-secondary mt-0.5">{transactions.filter(t=>t.category==='Donation').length} donations</p>
               </div>
               <div className="bg-white rounded-xl border border-border p-4">
-                <div className="flex items-center gap-1.5 mb-1"><BookOpen className="w-3.5 h-3.5 text-violet-500" /><p className="text-[10px] text-text-secondary font-medium">Total Souvenir</p></div>
-                <p className="text-base font-bold text-violet-600">₹{souvenirTotal.toLocaleString()}</p>
-                <p className="text-[9px] text-text-secondary mt-0.5">{transactions.filter(t=>t.category==='Souvenir').length} sponsors</p>
+                <p className="text-[10px] text-text-secondary font-medium mb-2">Other Income</p>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1 text-[10px] text-text-secondary"><Vote className="w-3 h-3 text-purple-500" /> Nomination</span>
+                    <span className="text-sm font-bold text-purple-600">₹{nominationTotal.toLocaleString()}</span>
+                  </div>
+                  <div className="border-t border-dashed border-border" />
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1 text-[10px] text-text-secondary"><BookOpen className="w-3 h-3 text-violet-500" /> Souvenir</span>
+                    <span className="text-sm font-bold text-violet-600">₹{souvenirTotal.toLocaleString()}</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -455,6 +481,7 @@ export function Reports() {
               <option value="">All Categories</option>
               <option value="Membership">Membership</option>
               <option value="Donation">Donation</option>
+              <option value="Nomination">Nomination</option>
               <option value="Souvenir">Souvenir</option>
               <option value="Expense">Expense</option>
               <option value="Cash Deposit">Cash Deposit</option>

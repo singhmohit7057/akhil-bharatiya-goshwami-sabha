@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { IndianRupee, Crown, Search, Plus, Edit2, Trash2, BookOpen, FileDown, ChevronDown } from 'lucide-react'
+import { IndianRupee, Crown, Search, Plus, Edit2, Trash2, BookOpen, FileDown, ChevronDown, Vote } from 'lucide-react'
 import { generatePaymentReceiptPdf, generateSouvenirReceiptPdf } from '../../lib/receiptPdf'
 import { logAction } from '../../lib/adminLog'
 import toast from 'react-hot-toast'
@@ -28,6 +28,8 @@ export function PaymentHistory() {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [modeFilter, setModeFilter] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [confirmDeleteLabel, setConfirmDeleteLabel] = useState('')
 
   useEffect(() => {
     Promise.all([
@@ -78,8 +80,13 @@ export function PaymentHistory() {
     })
   }
 
+  function requestDelete(id: string, label: string) {
+    setConfirmDeleteId(id)
+    setConfirmDeleteLabel(label)
+  }
+
   async function handleDelete(id: string) {
-    if (!confirm('Delete this payment record?')) return
+    setConfirmDeleteId(null)
     const deletingPayment = payments.find(p => p.id === id)
     const isMemPayment = deletingPayment?.purpose === 'Executive Membership'
     const memberId = deletingPayment?.user_id
@@ -133,12 +140,16 @@ export function PaymentHistory() {
       ? true
       : typeFilter === 'membership'
         ? p.purpose === 'Executive Membership'
-        : p.purpose !== 'Executive Membership'
+        : typeFilter === 'nomination'
+          ? p.purpose?.startsWith('Nomination Fee')
+          : typeFilter === 'donation'
+            ? p.purpose !== 'Executive Membership' && !p.purpose?.startsWith('Nomination Fee')
+            : true
     const matchMode = !modeFilter || p.payment_method?.toLowerCase() === modeFilter.toLowerCase()
     return matchSearch && matchType && matchMode
   })
 
-  const filteredSouvenirs = typeFilter === 'donation' || typeFilter === 'membership' ? [] :
+  const filteredSouvenirs = typeFilter === 'donation' || typeFilter === 'membership' || typeFilter === 'nomination' ? [] :
     souvenirPayments.filter((s) =>
       !search || s.sponsor_name?.toLowerCase().includes(search.toLowerCase()) || s.company_name?.toLowerCase().includes(search.toLowerCase())
     )
@@ -146,12 +157,37 @@ export function PaymentHistory() {
   const filtered = filteredDonations
   const totalAmount = [...filteredDonations, ...filteredSouvenirs].reduce((sum, d) => sum + Number(d.amount), 0)
   const membershipTotal = payments.filter((p) => p.purpose === 'Executive Membership').reduce((sum, p) => sum + Number(p.amount), 0)
-  const donationTotal = payments.filter((p) => p.purpose !== 'Executive Membership').reduce((sum, p) => sum + Number(p.amount), 0)
+  const nominationTotal = payments.filter((p) => p.purpose?.startsWith('Nomination Fee')).reduce((sum, p) => sum + Number(p.amount), 0)
+  const donationTotal = payments.filter((p) => p.purpose !== 'Executive Membership' && !p.purpose?.startsWith('Nomination Fee')).reduce((sum, p) => sum + Number(p.amount), 0)
 
   if (loading) return <div className="flex justify-center py-20"><Spinner size="lg" /></div>
 
   return (
     <div>
+      {/* Delete Confirmation Modal */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6">
+            <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Trash2 className="w-6 h-6 text-red-500" />
+            </div>
+            <h3 className="text-lg font-bold text-text-primary text-center mb-2">Delete Payment?</h3>
+            <p className="text-sm text-text-secondary text-center mb-1">This action cannot be undone.</p>
+            <p className="text-sm font-medium text-text-primary text-center bg-gray-50 rounded-lg px-3 py-2 mb-5">{confirmDeleteLabel}</p>
+            <div className="flex gap-3">
+              <button onClick={() => setConfirmDeleteId(null)}
+                className="flex-1 px-4 py-2.5 border border-border rounded-xl text-sm font-medium text-text-secondary hover:bg-gray-50">
+                Cancel
+              </button>
+              <button onClick={() => handleDelete(confirmDeleteId)}
+                className="flex-1 px-4 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600">
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Payment History</h1>
@@ -165,7 +201,7 @@ export function PaymentHistory() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
         <div className="bg-white rounded-xl border border-border p-4">
           <div className="flex items-center gap-2 mb-1">
             <IndianRupee className="w-4 h-4 text-primary" />
@@ -189,6 +225,13 @@ export function PaymentHistory() {
         </div>
         <div className="bg-white rounded-xl border border-border p-4">
           <div className="flex items-center gap-2 mb-1">
+            <Vote className="w-4 h-4 text-purple-500" />
+            <p className="text-xs text-text-secondary">Nomination Fees</p>
+          </div>
+          <p className="text-xl font-bold text-purple-600">₹{nominationTotal.toLocaleString()}</p>
+        </div>
+        <div className="bg-white rounded-xl border border-border p-4">
+          <div className="flex items-center gap-2 mb-1">
             <BookOpen className="w-4 h-4 text-violet-500" />
             <p className="text-xs text-text-secondary">Souvenir Collected</p>
           </div>
@@ -208,6 +251,7 @@ export function PaymentHistory() {
           <option value="">All Payments</option>
           <option value="donation">Donation</option>
           <option value="membership">Membership</option>
+          <option value="nomination">Nomination</option>
           <option value="souvenir">Souvenir</option>
         </select>
         <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)}
@@ -246,7 +290,7 @@ export function PaymentHistory() {
                 {superAdmin && (
                   <div className="flex gap-2 shrink-0">
                     <a href={`/admin/payments/edit/${p.id}`} className="text-text-secondary hover:text-primary"><Edit2 className="w-4 h-4" /></a>
-                    <button onClick={() => handleDelete(p.id)} className="text-text-secondary hover:text-red-500"><Trash2 className="w-4 h-4" /></button>
+                    <button onClick={() => requestDelete(p.id, `₹${Number(p.amount).toLocaleString()} — ${p.purpose || 'Donation'}`)} className="text-text-secondary hover:text-red-500"><Trash2 className="w-4 h-4" /></button>
                   </div>
                 )}
               </div>
@@ -301,11 +345,13 @@ export function PaymentHistory() {
                         <span className="text-xs text-text-secondary">{rows.length} payment{rows.length !== 1 ? 's' : ''}</span>
                         {(() => {
                           const mem = rows.filter((r: any) => r._type === 'payment' && r.purpose === 'Executive Membership').length
-                          const don = rows.filter((r: any) => r._type === 'payment' && r.purpose !== 'Executive Membership').length
+                          const nom = rows.filter((r: any) => r._type === 'payment' && r.purpose?.startsWith('Nomination Fee')).length
+                          const don = rows.filter((r: any) => r._type === 'payment' && r.purpose !== 'Executive Membership' && !r.purpose?.startsWith('Nomination Fee')).length
                           const sov = rows.filter((r: any) => r._type === 'souvenir').length
                           return <>
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${mem > 0 ? 'bg-amber-50 text-amber-700' : 'bg-gray-50 text-text-secondary'}`}>{mem} membership</span>
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${don > 0 ? 'bg-green-50 text-green-700' : 'bg-gray-50 text-text-secondary'}`}>{don} donation</span>
+                            {nom > 0 && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700">{nom} nomination</span>}
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${sov > 0 ? 'bg-violet-50 text-violet-700' : 'bg-gray-50 text-text-secondary'}`}>{sov} souvenir</span>
                           </>
                         })()}
@@ -347,6 +393,8 @@ export function PaymentHistory() {
                                 <td className="px-4 py-3">
                                   {r.purpose === 'Executive Membership'
                                     ? <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full flex items-center gap-1 w-fit"><Crown className="w-3 h-3" /> Membership</span>
+                                    : r.purpose?.startsWith('Nomination Fee')
+                                    ? <span className="text-xs bg-violet-50 text-violet-700 px-2 py-0.5 rounded-full">Nomination</span>
                                     : <span className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded-full">Donation</span>}
                                 </td>
                                 <td className="px-4 py-3 text-xs text-text-secondary">{r.payment_method || '—'}</td>
@@ -355,7 +403,7 @@ export function PaymentHistory() {
                                     <div className="flex items-center gap-2">
                                       <button onClick={() => downloadReceipt(r)} className="flex items-center gap-1 text-xs text-text-secondary hover:text-emerald-600"><FileDown className="w-3.5 h-3.5" /> Receipt</button>
                                       <a href={`/admin/payments/edit/${r.id}`} className="flex items-center gap-1 text-xs text-text-secondary hover:text-primary"><Edit2 className="w-3.5 h-3.5" /> Edit</a>
-                                      <button onClick={() => handleDelete(r.id)} className="flex items-center gap-1 text-xs text-text-secondary hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /> Delete</button>
+                                      <button onClick={() => requestDelete(r.id, `₹${Number(r.amount).toLocaleString()} — ${r.purpose || 'Donation'}`)} className="flex items-center gap-1 text-xs text-text-secondary hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /> Delete</button>
                                     </div>
                                   </td>
                                 )}

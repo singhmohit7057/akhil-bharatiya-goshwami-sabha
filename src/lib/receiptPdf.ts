@@ -34,10 +34,11 @@ export function generatePaymentReceiptPdf(data: ReceiptData) {
   const doc = new jsPDF({ unit: 'mm', format: 'a5', orientation: 'portrait' })
 
   const isMembership = data.purpose === 'Executive Membership'
+  const isNomination = data.purpose?.startsWith('Nomination Fee') ?? false
   const receiptNo = data.id.slice(0, 8).toUpperCase()
   const date = fmtDate(data.donation_date)
   const amount = `Rs. ${Number(data.amount).toLocaleString('en-IN')}`
-  const badge = isMembership ? 'MEMBERSHIP PAYMENT RECEIPT' : 'DONATION RECEIPT'
+  const badge = isMembership ? 'MEMBERSHIP PAYMENT RECEIPT' : isNomination ? 'NOMINATION FEE RECEIPT' : 'DONATION RECEIPT'
   const membershipStart = isMembership ? (data.membershipStartDate ? fmtDate(data.membershipStartDate) : date) : null
   const validUntil = isMembership
     ? (data.membershipEndDate
@@ -129,7 +130,8 @@ export function generatePaymentReceiptPdf(data: ReceiptData) {
   doc.text('Computer-generated receipt. No signature required.', W / 2, y + 11, { align: 'center' })
   doc.text('akhilbharatiyagoswami.com · abgspb3@gmail.com', W / 2, y + 16, { align: 'center' })
 
-  doc.save(`ABGSPB_${isMembership ? 'Membership' : 'Donation'}_Receipt_${receiptNo}.pdf`)
+  const fileType = isMembership ? 'Membership' : isNomination ? 'Nomination' : 'Donation'
+  doc.save(`ABGSPB_${fileType}_Receipt_${receiptNo}.pdf`)
 }
 
 async function fetchImageBase64(url: string): Promise<string | null> {
