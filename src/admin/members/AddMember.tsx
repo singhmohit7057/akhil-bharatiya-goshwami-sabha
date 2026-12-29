@@ -234,11 +234,14 @@ export function AddMember() {
   }
 
   async function generateMemberId(): Promise<string> {
-    const { count } = await supabaseAdmin
+    const { data } = await supabaseAdmin
       .from('profiles')
-      .select('id', { count: 'exact', head: true })
+      .select('member_id')
       .not('member_id', 'is', null)
-    const nextNum = (count || 0) + 1
+      .order('member_id', { ascending: false })
+      .limit(1)
+    const lastNum = data?.[0]?.member_id ? parseInt(data[0].member_id.replace('ABGSPB/', ''), 10) : 0
+    const nextNum = (isNaN(lastNum) ? 0 : lastNum) + 1
     return `ABGSPB/${String(nextNum).padStart(4, '0')}`
   }
 

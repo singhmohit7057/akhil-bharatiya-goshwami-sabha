@@ -483,7 +483,9 @@ export async function generateMemberProfilePdf(data: MemberProfileData) {
       doc.setFontSize(7); doc.setFont('helvetica', 'normal'); doc.setTextColor(60, 60, 60)
       doc.text(fmtDate(p.date), mx + 2, y + 4)
       // Purpose
-      const purposeLabel = p.purpose === 'Executive Membership' ? 'Exec. Membership' : (p.purpose || 'General Donation')
+      const purposeLabel = p.purpose === 'Executive Membership'
+        ? 'Exec. Membership'
+        : (p.purpose || 'General Donation')
       doc.text(doc.splitTextToSize(purposeLabel, 42)[0], mx + 26, y + 4)
       // Sub-line: remark, then donor info (below purpose)
       let subY = y + 9
@@ -497,8 +499,9 @@ export async function generateMemberProfilePdf(data: MemberProfileData) {
         doc.text(`by ${p.donorName}${p.refName ? ` (${p.refName})` : ''}`, mx + 26, subY)
       }
       // Type
-      const typeLabel = p.purpose === 'Executive Membership' ? 'Membership' : p.donorName ? 'Outsider' : 'Donation'
-      const typeColor: [number,number,number] = p.purpose === 'Executive Membership' ? [180,120,0] : p.donorName ? [30,90,200] : [30,140,80]
+      const isNomPay = String(p.purpose || '').startsWith('Nomination Fee')
+      const typeLabel = p.purpose === 'Executive Membership' ? 'Membership' : isNomPay ? 'Nomination' : p.donorName ? 'Outsider' : 'Donation'
+      const typeColor: [number,number,number] = p.purpose === 'Executive Membership' ? [180,120,0] : isNomPay ? [109,40,217] : p.donorName ? [30,90,200] : [30,140,80]
       doc.setFontSize(6.5); doc.setTextColor(...typeColor)
       doc.text(typeLabel, mx + 72, y + 4)
       // Mode

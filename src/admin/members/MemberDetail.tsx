@@ -847,19 +847,21 @@ export function MemberDetail() {
           <div className="space-y-2">
             {memberPayments.map((p: any) => (
               <div key={p.id} className="flex items-center gap-3 p-3 bg-surface rounded-lg">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${p.purpose === 'Executive Membership' ? 'bg-amber-50' : 'bg-green-50'}`}>
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${p.purpose === 'Executive Membership' ? 'bg-amber-50' : String(p.purpose || '').startsWith('Nomination Fee') ? 'bg-violet-50' : 'bg-green-50'}`}>
                   {p.purpose === 'Executive Membership'
                     ? <Crown className="w-4 h-4 text-amber-500" />
-                    : <IndianRupee className="w-4 h-4 text-green-600" />}
+                    : <IndianRupee className={`w-4 h-4 ${String(p.purpose || '').startsWith('Nomination Fee') ? 'text-violet-500' : 'text-green-600'}`} />}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-sm font-medium text-text-primary">
                       {p.purpose === 'Executive Membership'
                         ? 'Executive Membership'
-                        : p.donor_name
-                          ? 'Referral Donation'
-                          : 'Donation'}
+                        : String(p.purpose || '').startsWith('Nomination Fee')
+                          ? 'Nomination Fee'
+                          : p.donor_name
+                            ? 'Referral Donation'
+                            : 'Donation'}
                     </p>
                     {p.donor_name && (
                       <span className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-full font-medium">
@@ -874,7 +876,7 @@ export function MemberDetail() {
                     </p>
                   )}
                 </div>
-                <p className={`text-sm font-semibold shrink-0 ${p.purpose === 'Executive Membership' ? 'text-amber-600' : 'text-green-600'}`}>
+                <p className={`text-sm font-semibold shrink-0 ${p.purpose === 'Executive Membership' ? 'text-amber-600' : String(p.purpose || '').startsWith('Nomination Fee') ? 'text-violet-600' : 'text-green-600'}`}>
                   ₹{Number(p.amount).toLocaleString()}
                 </p>
               </div>

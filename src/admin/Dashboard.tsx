@@ -8,7 +8,7 @@ import {
   Check, X, MapPin, Clock, User, Cake,
   MessageSquare, Mail, MailX, Lightbulb,
 } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseAdmin } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { formatDate } from '../lib/utils'
 import type { Profile, Event, Donation } from '../types'
@@ -180,18 +180,19 @@ export function AdminDashboard() {
   }, [])
 
   async function handleApprove(member: Profile) {
-    const count = await supabase.from('profiles').select('member_id', { count: 'exact', head: true }).not('member_id', 'is', null)
-    const nextNum = (count.count || 0) + 1
+    const { data: lastRow } = await supabase.from('profiles').select('member_id').not('member_id', 'is', null).order('member_id', { ascending: false }).limit(1)
+    const lastNum = lastRow?.[0]?.member_id ? parseInt(lastRow[0].member_id.replace('ABGSPB/', ''), 10) : 0
+    const nextNum = (isNaN(lastNum) ? 0 : lastNum) + 1
     const memberId = `ABGSPB/${String(nextNum).padStart(4, '0')}`
 
-    const { error } = await supabase.from('profiles').update({
+    const { error } = await supabaseAdmin.from('profiles').update({
       account_status: 'active',
       member_id: memberId,
       approved_by: user?.id,
       approved_at: new Date().toISOString(),
     }).eq('id', member.id)
 
-    if (error) { toast.error('Failed'); return }
+    if (error) { toast.error('Failed: ' + error.message); return }
     toast.success(`${member.full_name} approved`)
     setPendingMembers(pendingMembers.filter((m) => m.id !== member.id))
     setStats((s) => ({ ...s, pending: s.pending - 1, total: s.total + 1 }))

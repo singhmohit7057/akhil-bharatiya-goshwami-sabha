@@ -283,6 +283,8 @@ export function PaymentHistory() {
                   <p className="font-semibold text-sm text-text-primary">₹{Number(p.amount).toLocaleString()}</p>
                   {p.purpose === 'Executive Membership' ? (
                     <span className="text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-full">Membership</span>
+                  ) : p.purpose?.startsWith('Nomination Fee') ? (
+                    <span className="text-[10px] bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded-full">Nomination</span>
                   ) : (
                     <span className="text-[10px] bg-green-50 text-green-700 px-1.5 py-0.5 rounded-full">Donation</span>
                   )}

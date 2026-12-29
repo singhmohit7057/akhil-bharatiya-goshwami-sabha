@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { Check, X, CheckCheck } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { supabase, supabaseAdmin } from '../../lib/supabase'
 import { logAction } from '../../lib/adminLog'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate } from '../../lib/utils'
@@ -36,24 +36,29 @@ export function PendingApprovals() {
   }
 
   async function generateMemberId(): Promise<string> {
-    const { count } = await supabase
+    // Find the highest existing member_id number to avoid duplicates
+    const { data } = await supabase
       .from('profiles')
-      .select('id', { count: 'exact', head: true })
+      .select('member_id')
       .not('member_id', 'is', null)
-    const nextNum = (count || 0) + 1
+      .order('member_id', { ascending: false })
+      .limit(1)
+    const last = data?.[0]?.member_id
+    const lastNum = last ? parseInt(last.replace('ABGSPB/', ''), 10) : 0
+    const nextNum = (isNaN(lastNum) ? 0 : lastNum) + 1
     return `ABGSPB/${String(nextNum).padStart(4, '0')}`
   }
 
   async function handleApprove(id: string) {
     const memberId = await generateMemberId()
 
-    const { error } = await supabase.from('profiles').update({
+    const { error } = await supabaseAdmin.from('profiles').update({
       account_status: 'active',
       member_id: memberId,
       approved_by: user?.id,
       approved_at: new Date().toISOString(),
     }).eq('id', id)
-    if (error) { toast.error('Failed'); return }
+    if (error) { toast.error('Failed: ' + error.message); return }
     const approved = members.find(m => m.id === id)
     logAction('approve', 'member', approved?.full_name || id, id, `ID: ${memberId}`)
     toast.success(`${t('members.approved')} — ID: ${memberId}`)
@@ -83,7 +88,7 @@ export function PendingApprovals() {
     let approved = 0
     for (const id of selected) {
       const memberId = await generateMemberId()
-      const { error } = await supabase.from('profiles').update({
+      const { error } = await supabaseAdmin.from('profiles').update({
         account_status: 'active',
         member_id: memberId,
         approved_by: user?.id,
