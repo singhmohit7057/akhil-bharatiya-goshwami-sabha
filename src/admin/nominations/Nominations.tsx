@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, ChevronDown, ChevronUp, Check, X, Users, Vote, Trophy, Trash2 } from 'lucide-react'
+import { Plus, ChevronDown, ChevronUp, Check, X, Users, Vote, Trophy, Trash2, Edit2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -52,6 +52,8 @@ export function AdminNominations() {
   const [approveModal, setApproveModal] = useState<{ candidate: Candidate; nom: Nomination } | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<'Online' | 'Offline'>('Online')
   const [votersModal, setVotersModal] = useState<{ candidateName: string; voters: { full_name: string; member_id: string | null; profile_photo_url: string | null }[] } | null>(null)
+  const [editingNom, setEditingNom] = useState<string | null>(null)
+  const [editForm, setEditForm] = useState({ designation_id: '', title: '', description: '', nomination_fee: '', nomination_end: '', voting_end: '' })
   const [form, setForm] = useState({
     designation_id: '', title: '', description: '',
     nomination_fee: '', nomination_end: '', voting_end: '',
@@ -104,7 +106,7 @@ export function AdminNominations() {
       nomination_end: form.nomination_end || null,
       voting_start: null,
       voting_end: form.voting_end || null,
-      status: 'draft',
+      status: 'nomination_open',
       created_by: user?.id,
     })
     setSaving(false)
@@ -123,6 +125,37 @@ export function AdminNominations() {
       .eq('nomination_id', nomId)
     const voters = ((data || []) as any[]).map(v => v.profiles).filter(Boolean)
     setVotersModal({ candidateName, voters })
+  }
+
+  function startEdit(nom: Nomination) {
+    setEditingNom(nom.id)
+    setEditForm({
+      designation_id: nom.designation_id || '',
+      title: nom.title,
+      description: nom.description || '',
+      nomination_fee: String(nom.nomination_fee),
+      nomination_end: nom.nomination_end ? nom.nomination_end.split('T')[0] : '',
+      voting_end: nom.voting_end ? nom.voting_end.split('T')[0] : '',
+    })
+  }
+
+  async function saveEdit(id: string) {
+    if (!editForm.title.trim()) return toast.error('Title required')
+    setSaving(true)
+    const { error } = await supabase.from('nominations').update({
+      designation_id: editForm.designation_id || null,
+      title: editForm.title.trim(),
+      description: editForm.description.trim() || null,
+      nomination_fee: Number(editForm.nomination_fee) || 0,
+      nomination_end: editForm.nomination_end || null,
+      voting_end: editForm.voting_end || null,
+    }).eq('id', id)
+    setSaving(false)
+    if (error) { toast.error(error.message); return }
+    toast.success('Nomination updated')
+    logAction('update', 'nomination', editForm.title, id)
+    setEditingNom(null)
+    fetchAll()
   }
 
   async function deleteNomination(nom: Nomination) {
@@ -344,17 +377,55 @@ export function AdminNominations() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button onClick={() => startEdit(nom)}
+                  className="p-2 text-text-secondary hover:text-primary hover:bg-primary/5 rounded-lg transition-colors" title="Edit">
+                  <Edit2 className="w-4 h-4" />
+                </button>
                 <button onClick={() => toggleExpand(nom.id)}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-border rounded-lg text-text-secondary hover:bg-gray-50">
                   <Users className="w-3.5 h-3.5" />
                   {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>
                 <button onClick={() => deleteNomination(nom)}
-                  className="p-2 text-text-secondary hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors" title="Delete nomination">
+                  className="p-2 text-text-secondary hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors" title="Delete">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
+
+            {/* Inline Edit Form */}
+            {editingNom === nom.id && (
+              <div className="border-t border-border bg-blue-50/40 p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div><label className="block text-xs font-medium mb-1">Title</label>
+                    <input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))}
+                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30" /></div>
+                  <div><label className="block text-xs font-medium mb-1">Designation</label>
+                    <select value={editForm.designation_id} onChange={e => setEditForm(f => ({ ...f, designation_id: e.target.value }))}
+                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30">
+                      <option value="">— Any / Not specified —</option>
+                      {designations.map(d => <option key={d.id} value={d.id}>{d.name_en}</option>)}
+                    </select></div>
+                  <div><label className="block text-xs font-medium mb-1">Nomination Fee (₹)</label>
+                    <input type="number" min="0" value={editForm.nomination_fee} onChange={e => setEditForm(f => ({ ...f, nomination_fee: e.target.value }))}
+                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30" /></div>
+                  <div><label className="block text-xs font-medium mb-1">Description</label>
+                    <input value={editForm.description} onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))}
+                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30" /></div>
+                  <DateField label="Nomination Last Date" value={editForm.nomination_end} onChange={v => setEditForm(f => ({ ...f, nomination_end: v }))} />
+                  <DateField label="Voting Last Date" value={editForm.voting_end} onChange={v => setEditForm(f => ({ ...f, voting_end: v }))} />
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => saveEdit(nom.id)} disabled={saving}
+                    className="flex items-center gap-1.5 px-4 py-1.5 bg-primary text-white rounded-lg text-xs font-medium hover:bg-primary/90 disabled:opacity-60">
+                    {saving ? <Spinner className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />} Save
+                  </button>
+                  <button onClick={() => setEditingNom(null)} className="flex items-center gap-1.5 px-4 py-1.5 border border-border rounded-lg text-xs text-text-secondary hover:bg-gray-50">
+                    <X className="w-3.5 h-3.5" /> Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Candidates section */}
             {isExpanded && (

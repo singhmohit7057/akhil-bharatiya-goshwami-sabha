@@ -103,16 +103,27 @@ export function MyNominations() {
                     <p className="text-[10px] text-gray-400">nomination fee</p>
                   </div>
                 </div>
-                {nom.nomination_end && (
-                  <p className="text-xs text-gray-400 mt-2">
-                    Applications close: {new Date(nom.nomination_end).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
-                  </p>
-                )}
+                <div className="mt-2 space-y-0.5">
+                  {nom.nomination_end && (
+                    <p className="text-xs text-gray-400">
+                      Applications close: {new Date(nom.nomination_end).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    </p>
+                  )}
+                  {nom.nomination_end && nom.voting_end && (
+                    <p className="text-xs text-gray-400">
+                      Voting: {(() => {
+                        const d = new Date(nom.nomination_end.split('T')[0])
+                        d.setDate(d.getDate() + 1)
+                        return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+                      })()} – {new Date(nom.voting_end).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    </p>
+                  )}
+                </div>
               </div>
               <div className="border-t border-border px-4 py-3 bg-gray-50 flex items-center justify-between flex-wrap gap-2">
                 {/* Left: application action/status */}
                 {!app ? (
-                  isClosed || nom.status !== 'nomination_open' ? (
+                  isClosed ? (
                     <span className="text-xs text-gray-400 font-medium flex items-center gap-1">
                       <X className="w-3.5 h-3.5" /> Applications Closed
                     </span>

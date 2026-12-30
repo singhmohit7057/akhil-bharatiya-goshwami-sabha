@@ -344,21 +344,32 @@ export function PaymentHistory() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <ChevronDown className={`w-4 h-4 text-text-secondary transition-transform shrink-0 ${isOpen ? '' : '-rotate-90'}`} />
                         <span className="font-semibold text-text-primary">{fyLabel(fy)}</span>
-                        <span className="text-xs text-text-secondary">{rows.length} payment{rows.length !== 1 ? 's' : ''}</span>
                         {(() => {
-                          const mem = rows.filter((r: any) => r._type === 'payment' && r.purpose === 'Executive Membership').length
-                          const nom = rows.filter((r: any) => r._type === 'payment' && r.purpose?.startsWith('Nomination Fee')).length
-                          const don = rows.filter((r: any) => r._type === 'payment' && r.purpose !== 'Executive Membership' && !r.purpose?.startsWith('Nomination Fee')).length
-                          const sov = rows.filter((r: any) => r._type === 'souvenir').length
+                          const mem = rows.filter((r: any) => r._type === 'payment' && r.purpose === 'Executive Membership')
+                          const nom = rows.filter((r: any) => r._type === 'payment' && r.purpose?.startsWith('Nomination Fee'))
+                          const don = rows.filter((r: any) => r._type === 'payment' && r.purpose !== 'Executive Membership' && !r.purpose?.startsWith('Nomination Fee'))
+                          const sov = rows.filter((r: any) => r._type === 'souvenir')
+                          const fmt = (arr: any[]) => arr.reduce((s: number, r: any) => s + Number(r.amount), 0)
                           return <>
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${mem > 0 ? 'bg-amber-50 text-amber-700' : 'bg-gray-50 text-text-secondary'}`}>{mem} membership</span>
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${don > 0 ? 'bg-green-50 text-green-700' : 'bg-gray-50 text-text-secondary'}`}>{don} donation</span>
-                            {nom > 0 && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700">{nom} nomination</span>}
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${sov > 0 ? 'bg-violet-50 text-violet-700' : 'bg-gray-50 text-text-secondary'}`}>{sov} souvenir</span>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${mem.length > 0 ? 'bg-amber-50 text-amber-700' : 'bg-gray-50 text-text-secondary'}`}>
+                              {mem.length} membership{mem.length > 0 ? ` · ₹${fmt(mem).toLocaleString()}` : ''}
+                            </span>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${don.length > 0 ? 'bg-green-50 text-green-700' : 'bg-gray-50 text-text-secondary'}`}>
+                              {don.length} donation{don.length > 0 ? ` · ₹${fmt(don).toLocaleString()}` : ''}
+                            </span>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${nom.length > 0 ? 'bg-violet-50 text-violet-700' : 'bg-gray-50 text-text-secondary'}`}>
+                              {nom.length} nomination{nom.length > 0 ? ` · ₹${fmt(nom).toLocaleString()}` : ''}
+                            </span>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${sov.length > 0 ? 'bg-violet-50 text-violet-700' : 'bg-gray-50 text-text-secondary'}`}>
+                              {sov.length} souvenir{sov.length > 0 ? ` · ₹${fmt(sov).toLocaleString()}` : ''}
+                            </span>
                           </>
                         })()}
                       </div>
-                      <span className="text-sm font-bold text-primary shrink-0">₹{fyTotal.toLocaleString()}</span>
+                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                        <span className="text-[10px] text-text-secondary">{rows.length} payments</span>
+                        <span className="text-sm font-bold text-primary">₹{fyTotal.toLocaleString()}</span>
+                      </div>
                     </button>
 
                     {/* Rows */}
