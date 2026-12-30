@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, ChevronDown, ChevronUp, Check, X, Users, Vote, Trophy, Trash2, Edit2 } from 'lucide-react'
+import { Plus, ChevronDown, ChevronUp, Check, X, Users, Vote, Trophy, Trash2, Edit2, FileText, GripVertical } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -54,10 +54,22 @@ export function AdminNominations() {
   const [votersModal, setVotersModal] = useState<{ candidateName: string; voters: { full_name: string; member_id: string | null; profile_photo_url: string | null }[] } | null>(null)
   const [editingNom, setEditingNom] = useState<string | null>(null)
   const [editForm, setEditForm] = useState({ designation_id: '', title: '', description: '', nomination_fee: '', nomination_end: '', voting_end: '' })
+  const [showTnC, setShowTnC] = useState(false)
+  const [tncId, setTncId] = useState<string | null>(null)
+  const [tncSections, setTncSections] = useState<{ title: string; points: string[] }[]>([])
+  const [tncSaving, setTncSaving] = useState(false)
   const [form, setForm] = useState({
     designation_id: '', title: '', description: '',
     nomination_fee: '', nomination_end: '', voting_end: '',
   })
+  const [formPoints, setFormPoints] = useState<string[]>([''])
+  const [editPoints, setEditPoints] = useState<string[]>([''])
+
+  function pointsToText(pts: string[]) { return pts.filter(p => p.trim()).map(p => `• ${p.trim()}`).join('\n') }
+  function textToPoints(txt: string): string[] {
+    const pts = txt.split('\n').map(l => l.replace(/^[•\-\*]\s*/, '').trim()).filter(Boolean)
+    return pts.length ? pts : ['']
+  }
 
   async function fetchAll() {
     const [nomRes, desigRes] = await Promise.all([
@@ -70,6 +82,38 @@ export function AdminNominations() {
   }
 
   useEffect(() => { fetchAll() }, [])
+
+  async function openTnC() {
+    const { data } = await supabase.from('nomination_settings').select('*').limit(1).single()
+    if (data) {
+      setTncId(data.id)
+      setTncSections((data.terms_and_conditions as any)?.sections || [])
+    } else {
+      setTncSections([])
+    }
+    setShowTnC(true)
+  }
+
+  async function saveTnC() {
+    setTncSaving(true)
+    const payload = { terms_and_conditions: { sections: tncSections }, updated_at: new Date().toISOString() }
+    if (tncId) {
+      await supabase.from('nomination_settings').update(payload).eq('id', tncId)
+    } else {
+      const { data } = await supabase.from('nomination_settings').insert(payload).select().single()
+      if (data) setTncId((data as any).id)
+    }
+    setTncSaving(false)
+    setShowTnC(false)
+    toast.success('Terms & Conditions saved')
+  }
+
+  function addSection() { setTncSections(s => [...s, { title: '', points: [''] }]) }
+  function removeSection(i: number) { setTncSections(s => s.filter((_, idx) => idx !== i)) }
+  function updateSectionTitle(i: number, v: string) { setTncSections(s => s.map((sec, idx) => idx === i ? { ...sec, title: v } : sec)) }
+  function addPoint(si: number) { setTncSections(s => s.map((sec, idx) => idx === si ? { ...sec, points: [...sec.points, ''] } : sec)) }
+  function removePoint(si: number, pi: number) { setTncSections(s => s.map((sec, idx) => idx === si ? { ...sec, points: sec.points.filter((_, i) => i !== pi) } : sec)) }
+  function updatePoint(si: number, pi: number, v: string) { setTncSections(s => s.map((sec, idx) => idx === si ? { ...sec, points: sec.points.map((p, i) => i === pi ? v : p) } : sec)) }
 
   async function fetchCandidates(nomId: string) {
     const { data } = await supabase.from('nomination_candidates')
@@ -100,7 +144,7 @@ export function AdminNominations() {
     const { error } = await supabase.from('nominations').insert({
       designation_id: form.designation_id || null,
       title: form.title.trim(),
-      description: form.description.trim() || null,
+      description: pointsToText(formPoints) || null,
       nomination_fee: Number(form.nomination_fee) || 0,
       nomination_start: null,
       nomination_end: form.nomination_end || null,
@@ -114,6 +158,7 @@ export function AdminNominations() {
     toast.success('Nomination created')
     setShowForm(false)
     setForm({ designation_id: '', title: '', description: '', nomination_fee: '', nomination_end: '', voting_end: '' })
+    setFormPoints([''])
     fetchAll()
   }
 
@@ -129,6 +174,7 @@ export function AdminNominations() {
 
   function startEdit(nom: Nomination) {
     setEditingNom(nom.id)
+    setEditPoints(textToPoints(nom.description || ''))
     setEditForm({
       designation_id: nom.designation_id || '',
       title: nom.title,
@@ -145,7 +191,7 @@ export function AdminNominations() {
     const { error } = await supabase.from('nominations').update({
       designation_id: editForm.designation_id || null,
       title: editForm.title.trim(),
-      description: editForm.description.trim() || null,
+      description: pointsToText(editPoints) || null,
       nomination_fee: Number(editForm.nomination_fee) || 0,
       nomination_end: editForm.nomination_end || null,
       voting_end: editForm.voting_end || null,
@@ -296,11 +342,84 @@ export function AdminNominations() {
           <h1 className="text-2xl font-bold text-text-primary">Nominations</h1>
           <p className="text-sm text-text-secondary mt-1">Create and manage designation nomination elections</p>
         </div>
-        <button onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary/90">
-          <Plus className="w-4 h-4" /> Create Nomination
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={openTnC}
+            className="flex items-center gap-2 px-4 py-2 border border-border bg-white text-text-secondary rounded-lg text-sm font-medium hover:bg-gray-50">
+            <FileText className="w-4 h-4" /> Terms &amp; Conditions
+          </button>
+          <button onClick={() => setShowForm(!showForm)}
+            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary/90">
+            <Plus className="w-4 h-4" /> Create Nomination
+          </button>
+        </div>
       </div>
+
+      {/* T&C Modal */}
+      {showTnC && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-2xl my-8 shadow-2xl">
+            <div className="flex items-center justify-between p-5 border-b border-border">
+              <h2 className="text-lg font-bold text-text-primary">Terms &amp; Conditions</h2>
+              <button onClick={() => setShowTnC(false)} className="p-2 rounded-lg hover:bg-gray-100">
+                <X className="w-4 h-4 text-gray-500" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+              {tncSections.length === 0 && (
+                <p className="text-sm text-gray-400 text-center py-4">No sections yet. Add a section to get started.</p>
+              )}
+              {tncSections.map((sec, si) => (
+                <div key={si} className="border border-border rounded-xl overflow-hidden">
+                  {/* Section header */}
+                  <div className="flex items-center gap-2 bg-gray-50 px-4 py-2.5 border-b border-border">
+                    <GripVertical className="w-4 h-4 text-gray-300 shrink-0" />
+                    <input value={sec.title} onChange={e => updateSectionTitle(si, e.target.value)}
+                      placeholder="Section title"
+                      className="flex-1 text-sm font-semibold bg-transparent focus:outline-none" />
+                    <button onClick={() => removeSection(si)} className="p-1 text-gray-400 hover:text-red-500 shrink-0">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {/* Points */}
+                  <div className="p-3 space-y-2">
+                    {sec.points.map((pt, pi) => (
+                      <div key={pi} className="flex items-start gap-2">
+                        <span className="text-gray-400 text-sm mt-1.5 shrink-0">•</span>
+                        <input value={pt} onChange={e => updatePoint(si, pi, e.target.value)}
+                          placeholder={`Point ${pi + 1}`}
+                          className="flex-1 border border-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+                        {sec.points.length > 1 && (
+                          <button onClick={() => removePoint(si, pi)} className="p-1.5 text-gray-400 hover:text-red-500 shrink-0 mt-0.5">
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button onClick={() => addPoint(si)}
+                      className="text-xs text-primary hover:underline flex items-center gap-1 ml-5 mt-1">
+                      <Plus className="w-3 h-3" /> Add point
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <button onClick={addSection}
+                className="w-full border-2 border-dashed border-border rounded-xl py-3 text-sm text-text-secondary hover:border-primary/40 hover:text-primary transition-colors flex items-center justify-center gap-2">
+                <Plus className="w-4 h-4" /> Add Section
+              </button>
+              <p className="text-[11px] text-gray-400 text-center">
+                Suggested: 2–4 sections (e.g. General Duties, Code of Conduct, Governance, Eligibility) · 3–6 points per section
+              </p>
+            </div>
+            <div className="flex justify-end gap-3 px-5 pb-5">
+              <button onClick={() => setShowTnC(false)} className="px-4 py-2 border border-border rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
+              <button onClick={saveTnC} disabled={tncSaving}
+                className="flex items-center gap-2 px-5 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-60">
+                {tncSaving ? <Spinner className="w-4 h-4" /> : <Check className="w-4 h-4" />} Save T&amp;C
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create Form */}
       {showForm && (
@@ -322,10 +441,8 @@ export function AdminNominations() {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium mb-1">Description</label>
-              <textarea rows={2} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                placeholder="Details about this nomination..."
-                className="w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none" />
+              <label className="block text-xs font-medium mb-2">Duties &amp; Responsibilities</label>
+              <BulletEditor points={formPoints} onChange={setFormPoints} />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Nomination Fee (₹)</label>
@@ -409,9 +526,8 @@ export function AdminNominations() {
                   <div><label className="block text-xs font-medium mb-1">Nomination Fee (₹)</label>
                     <input type="number" min="0" value={editForm.nomination_fee} onChange={e => setEditForm(f => ({ ...f, nomination_fee: e.target.value }))}
                       className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30" /></div>
-                  <div><label className="block text-xs font-medium mb-1">Description</label>
-                    <input value={editForm.description} onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))}
-                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30" /></div>
+                  <div className="sm:col-span-2"><label className="block text-xs font-medium mb-2">Duties &amp; Responsibilities</label>
+                    <BulletEditor points={editPoints} onChange={setEditPoints} /></div>
                   <DateField label="Nomination Last Date" value={editForm.nomination_end} onChange={v => setEditForm(f => ({ ...f, nomination_end: v }))} />
                   <DateField label="Voting Last Date" value={editForm.voting_end} onChange={v => setEditForm(f => ({ ...f, voting_end: v }))} />
                 </div>
@@ -494,6 +610,31 @@ export function AdminNominations() {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+function BulletEditor({ points, onChange }: { points: string[]; onChange: (p: string[]) => void }) {
+  return (
+    <div className="border border-border rounded-lg overflow-hidden">
+      {points.map((pt, i) => (
+        <div key={i} className="flex items-center gap-2 px-3 py-1.5 border-b border-border last:border-b-0 bg-white">
+          <span className="text-gray-400 text-sm shrink-0">•</span>
+          <input value={pt} onChange={e => onChange(points.map((p, idx) => idx === i ? e.target.value : p))}
+            placeholder={`Point ${i + 1}`}
+            className="flex-1 text-sm focus:outline-none" />
+          {points.length > 1 && (
+            <button type="button" onClick={() => onChange(points.filter((_, idx) => idx !== i))}
+              className="p-1 text-gray-300 hover:text-red-500 shrink-0">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...points, ''])}
+        className="w-full text-xs text-primary hover:bg-gray-50 py-1.5 flex items-center justify-center gap-1 border-t border-dashed border-border">
+        <Plus className="w-3 h-3" /> Add point
+      </button>
     </div>
   )
 }
